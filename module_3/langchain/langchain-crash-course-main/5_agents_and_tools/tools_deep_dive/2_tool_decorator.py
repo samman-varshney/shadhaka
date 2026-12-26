@@ -5,14 +5,17 @@ from langchain import hub
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain.pydantic_v1 import BaseModel, Field
 from langchain.tools import tool
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
+from dotenv import load_dotenv
+
+load_dotenv()  # Load environment variables from .env file
 
 
 # Simple Tool with one parameter without args_schema
 # This is a basic tool that does not require an input schema.
 # Use this approach for simple functions that need only one parameter.
 @tool()
-def greet_user(name: str) -> str:
+def greet_user(name: int) -> str:
     """Greets the user by name."""
     return f"Hello, {name}!"
 
@@ -55,8 +58,8 @@ tools = [
     concatenate_strings,  # Tool with two parameters using args_schema
 ]
 
-# Initialize a ChatOpenAI model
-llm = ChatOpenAI(model="gpt-4o")
+# Initialize a ChatGoogleGenerativeAI model
+llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite")  # type: ignore
 
 # Pull the prompt template from the hub
 prompt = hub.pull("hwchase17/openai-tools-agent")
@@ -71,15 +74,15 @@ agent = create_tool_calling_agent(
 
 # Create the agent executor
 agent_executor = AgentExecutor.from_agent_and_tools(
-    agent=agent,  # The agent to execute
+    agent=agent,  # The agent to execute #type:ignore
     tools=tools,  # List of tools available to the agent
     verbose=True,  # Enable verbose logging
     handle_parsing_errors=True,  # Handle parsing errors gracefully
 )
 
 # Test the agent with sample queries
-response = agent_executor.invoke({"input": "Greet Alice"})
-print("Response for 'Greet Alice':", response)
+# response = agent_executor.invoke({"input": "Greet Alice with a 10."})
+# print("Response for 'Greet Alice':", response)
 
 response = agent_executor.invoke({"input": "Reverse the string 'hello'"})
 print("Response for 'Reverse the string hello':", response)

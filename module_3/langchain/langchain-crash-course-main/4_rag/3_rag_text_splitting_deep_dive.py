@@ -1,4 +1,5 @@
 import os
+import time
 
 from langchain.text_splitter import (
     CharacterTextSplitter,
@@ -9,7 +10,10 @@ from langchain.text_splitter import (
 )
 from langchain_community.document_loaders import TextLoader
 from langchain_community.vectorstores import Chroma
-from langchain_openai import OpenAIEmbeddings
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from dotenv import load_dotenv
+
+load_dotenv()  # Load environment variables from .env
 
 # Define the directory containing the text file
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -23,12 +27,12 @@ if not os.path.exists(file_path):
     )
 
 # Read the text content from the file
-loader = TextLoader(file_path)
+loader = TextLoader(file_path, encoding="utf-8")
 documents = loader.load()
 
 # Define the embedding model
-embeddings = OpenAIEmbeddings(
-    model="text-embedding-3-small"
+embeddings = GoogleGenerativeAIEmbeddings( #type: ignore
+    model="models/gemini-embedding-2"
 )  # Update to a valid embedding model if needed
 
 
@@ -37,9 +41,22 @@ def create_vector_store(docs, store_name):
     persistent_directory = os.path.join(db_dir, store_name)
     if not os.path.exists(persistent_directory):
         print(f"\n--- Creating vector store {store_name} ---")
-        db = Chroma.from_documents(
-            docs, embeddings, persist_directory=persistent_directory
-        )
+        vector_store = Chroma(
+                                embedding_function=embeddings,
+                                persist_directory=persistent_directory,
+                            )
+        for i in range(0, len(docs), 10):
+            print(f"Adding documents {i} to {min(len(docs), i + 10)} to vector store {store_name}...")
+            batch = docs[i:min(len(docs), i + 10)]
+            for attempt in range(3):
+                try:
+                    vector_store.add_documents(batch)
+                    break
+                except Exception:
+                    if attempt == 2:
+                        raise
+                    time.sleep(2 ** attempt)
+            time.sleep(5)  # Sleep for 5 seconds to avoid overwhelming the system
         print(f"--- Finished creating vector store {store_name} ---")
     else:
         print(
@@ -49,51 +66,51 @@ def create_vector_store(docs, store_name):
 # 1. Character-based Splitting
 # Splits text into chunks based on a specified number of characters.
 # Useful for consistent chunk sizes regardless of content structure.
-print("\n--- Using Character-based Splitting ---")
-char_splitter = CharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
-char_docs = char_splitter.split_documents(documents)
-create_vector_store(char_docs, "chroma_db_char")
+# print("\n--- Using Character-based Splitting ---")
+# char_splitter = CharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
+# char_docs = char_splitter.split_documents(documents)
+# create_vector_store(char_docs, "chroma_db_char")
 
-# 2. Sentence-based Splitting
-# Splits text into chunks based on sentences, ensuring chunks end at sentence boundaries.
-# Ideal for maintaining semantic coherence within chunks.
-print("\n--- Using Sentence-based Splitting ---")
-sent_splitter = SentenceTransformersTokenTextSplitter(chunk_size=1000)
-sent_docs = sent_splitter.split_documents(documents)
-create_vector_store(sent_docs, "chroma_db_sent")
+# # 2. Sentence-based Splitting
+# # Splits text into chunks based on sentences, ensuring chunks end at sentence boundaries.
+# # Ideal for maintaining semantic coherence within chunks.
+# print("\n--- Using Sentence-based Splitting ---")
+# sent_splitter = SentenceTransformersTokenTextSplitter(chunk_size=1000)
+# sent_docs = sent_splitter.split_documents(documents)
+# create_vector_store(sent_docs, "chroma_db_sent")
 
 # 3. Token-based Splitting
 # Splits text into chunks based on tokens (words or subwords), using tokenizers like GPT-2.
 # Useful for transformer models with strict token limits.
-print("\n--- Using Token-based Splitting ---")
-token_splitter = TokenTextSplitter(chunk_overlap=0, chunk_size=512)
-token_docs = token_splitter.split_documents(documents)
-create_vector_store(token_docs, "chroma_db_token")
+# print("\n--- Using Token-based Splitting ---")
+# token_splitter = TokenTextSplitter(chunk_overlap=0, chunk_size=512)
+# token_docs = token_splitter.split_documents(documents)
+# create_vector_store(token_docs, "chroma_db_token")
 
 # 4. Recursive Character-based Splitting
 # Attempts to split text at natural boundaries (sentences, paragraphs) within character limit.
 # Balances between maintaining coherence and adhering to character limits.
-print("\n--- Using Recursive Character-based Splitting ---")
-rec_char_splitter = RecursiveCharacterTextSplitter(
-    chunk_size=1000, chunk_overlap=100)
-rec_char_docs = rec_char_splitter.split_documents(documents)
-create_vector_store(rec_char_docs, "chroma_db_rec_char")
+# print("\n--- Using Recursive Character-based Splitting ---")
+# rec_char_splitter = RecursiveCharacterTextSplitter(
+#     chunk_size=1000, chunk_overlap=100)
+# rec_char_docs = rec_char_splitter.split_documents(documents)
+# create_vector_store(rec_char_docs, "chroma_db_rec_char")
 
 # 5. Custom Splitting
 # Allows creating custom splitting logic based on specific requirements.
 # Useful for documents with unique structure that standard splitters can't handle.
-print("\n--- Using Custom Splitting ---")
+# print("\n--- Using Custom Splitting ---")
 
 
-class CustomTextSplitter(TextSplitter):
-    def split_text(self, text):
-        # Custom logic for splitting text
-        return text.split("\n\n")  # Example: split by paragraphs
+# class CustomTextSplitter(TextSplitter):
+#     def split_text(self, text):
+#         # Custom logic for splitting text
+#         return text.split("\n\n")  # Example: split by paragraphs
 
 
-custom_splitter = CustomTextSplitter()
-custom_docs = custom_splitter.split_documents(documents)
-create_vector_store(custom_docs, "chroma_db_custom")
+# custom_splitter = CustomTextSplitter()
+# custom_docs = custom_splitter.split_documents(documents)
+# create_vector_store(custom_docs, "chroma_db_custom")
 
 
 # Function to query a vector store
@@ -124,7 +141,7 @@ query = "How did Juliet die?"
 
 # Query each vector store
 query_vector_store("chroma_db_char", query)
-query_vector_store("chroma_db_sent", query)
+# query_vector_store("chroma_db_sent", query)
 query_vector_store("chroma_db_token", query)
 query_vector_store("chroma_db_rec_char", query)
-query_vector_store("chroma_db_custom", query)
+# query_vector_store("chroma_db_custom", query)

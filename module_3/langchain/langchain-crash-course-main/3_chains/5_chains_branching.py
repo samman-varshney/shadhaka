@@ -2,13 +2,20 @@ from dotenv import load_dotenv
 from langchain.prompts import ChatPromptTemplate
 from langchain.schema.output_parser import StrOutputParser
 from langchain.schema.runnable import RunnableBranch
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain.schema.runnable import RunnableBranch, RunnablePassthrough
 
 # Load environment variables from .env
 load_dotenv()
 
-# Create a ChatOpenAI model
-model = ChatOpenAI(model="gpt-4o")
+# Create a ChatGoogleGenerativeAI model
+model = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite",
+                               client_options=None,
+                               transport=None,
+                               additional_headers=None,
+                               client=None,
+                               async_client=None)
+
 
 # Define prompt templates for different feedback types
 positive_feedback_template = ChatPromptTemplate.from_messages(
@@ -56,28 +63,29 @@ classification_template = ChatPromptTemplate.from_messages(
     ]
 )
 
-# Define the runnable branches for handling feedback
-branches = RunnableBranch(
-    (
-        lambda x: "positive" in x,
-        positive_feedback_template | model | StrOutputParser()  # Positive feedback chain
-    ),
-    (
-        lambda x: "negative" in x,
-        negative_feedback_template | model | StrOutputParser()  # Negative feedback chain
-    ),
-    (
-        lambda x: "neutral" in x,
-        neutral_feedback_template | model | StrOutputParser()  # Neutral feedback chain
-    ),
-    escalate_feedback_template | model | StrOutputParser()
+# 1. Classify and attach "sentiment" while keeping "feedback"
+classification_step = RunnablePassthrough.assign(
+    sentiment=classification_template | model | StrOutputParser()
 )
 
-# Create the classification chain
-classification_chain = classification_template | model | StrOutputParser()
+# 2. Route on x["sentiment"]; each branch still receives {"feedback": ..., "sentiment": ...}
+branches = RunnableBranch(
+    (
+        lambda x: "positive" in x["sentiment"].lower(), #type: ignore
+        positive_feedback_template | model | StrOutputParser(),
+    ),
+    (
+        lambda x: "negative" in x["sentiment"].lower(), #type: ignore
+        negative_feedback_template | model | StrOutputParser(),
+    ),
+    (
+        lambda x: "neutral" in x["sentiment"].lower(), #type: ignore
+        neutral_feedback_template | model | StrOutputParser(),
+    ),
+    escalate_feedback_template | model | StrOutputParser(),
+)
 
-# Combine classification and response generation into one chain
-chain = classification_chain | branches
+chain = classification_step | branches
 
 # Run the chain with an example review
 # Good review - "The product is excellent. I really enjoyed using it and found it very helpful."

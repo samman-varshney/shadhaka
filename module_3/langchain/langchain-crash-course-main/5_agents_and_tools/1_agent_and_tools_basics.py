@@ -5,7 +5,7 @@ from langchain.agents import (
     create_react_agent,
 )
 from langchain_core.tools import Tool
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 # Load environment variables from .env file
 load_dotenv()
@@ -33,11 +33,34 @@ tools = [
 # Pull the prompt template from the hub
 # ReAct = Reason and Action
 # https://smith.langchain.com/hub/hwchase17/react
+'''
+Answer the following questions as best you can. 
+You have access to the following tools:
+
+{tools}
+
+Use the following format:
+
+Question: the input question you must answer
+Thought: you should always think about what to do
+Action: the action to take, should be one of [{tool_names}]
+Action Input: the input to the action
+Observation: the result of the action
+... (this Thought/Action/Action Input/Observation can repeat N times)
+Thought: I now know the final answer
+Final Answer: the final answer to the original input question
+
+Begin!
+
+Question: {input}
+Thought:{agent_scratchpad}
+
+'''
 prompt = hub.pull("hwchase17/react")
 
-# Initialize a ChatOpenAI model
-llm = ChatOpenAI(
-    model="gpt-4o", temperature=0
+# Initialize a ChatGoogleGenerativeAI model
+llm = ChatGoogleGenerativeAI( # type: ignore
+    model="gemini-3.5-flash-lite", temperature=0
 )
 
 # Create the ReAct agent using the create_react_agent function
@@ -50,7 +73,7 @@ agent = create_react_agent(
 
 # Create an agent executor from the agent and tools
 agent_executor = AgentExecutor.from_agent_and_tools(
-    agent=agent,
+    agent=agent, #type: ignore
     tools=tools,
     verbose=True,
 )
